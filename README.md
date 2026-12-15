@@ -25,7 +25,7 @@ em cima; minimalista (modo quarto) e pôr do sol embaixo.</sub>
 - **Tema que segue o sol.** Dia, pôr do sol e noite trocam pelo nascer e pôr do sol
   reais de cada dia. Das 23h às 7h entra o tema minimalista, com o brilho em ~15%,
   porque o relógio fica no quarto.
-- **Não finge que sabe.** Se o notebook passa 15 minutos sem enviar dados, os números
+- **Não finge que sabe.** Se passa 15 minutos sem dado novo do Claude, os números
   ficam cinza com "atualizado há X". Se a janela de 5h já reiniciou, mostra
   "sessão renovada" em vez de um percentual que não vale mais.
 - **Sem cabo.** Firmware e imagens são atualizados pelo Wi-Fi (OTA). O USB só alimenta.
@@ -36,19 +36,19 @@ em cima; minimalista (modo quarto) e pôr do sol embaixo.</sub>
 
 ```mermaid
 flowchart LR
-    subgraph Notebook
-        A[ai-usagebar] -->|JSON local| B[enviar_claude.py]
-        T[timer do systemd<br/>a cada 2 min] --> B
+    subgraph "Servidor de casa"
+        A[ai-usagebar] -->|JSON local| B["enviar_claude.py --servir"]
     end
-    B -->|"POST /claude<br/>sessão, reinício, semana, idade"| R[Relógio ESP8266]
+    R[Relógio ESP8266] -->|"GET /claude a cada 1 min<br/>sessão, reinício, semana, idade"| B
     G[ip-api.com] -->|localização e fuso| R
     O[Open-Meteo] -->|temperatura e sol| R
     N[NTP] -->|hora| R
 ```
 
-O login do Claude nunca sai do notebook: o relógio recebe só quatro números e a idade
-deles. Quem lê o uso é o [ai-usagebar](https://github.com/akitaonrails/ai-usagebar), que
-já roda na minha barra de status.
+O relógio busca os números como busca o clima, então pode trocar de IP à vontade; basta o
+servidor ter endereço fixo. O login do Claude nunca sai do servidor: o relógio recebe só
+quatro números e a idade deles. Quem lê o uso é o
+[ai-usagebar](https://github.com/akitaonrails/ai-usagebar).
 
 ## Destaques técnicos
 
@@ -120,11 +120,16 @@ Python 3 com Pillow e, para o limite do Claude, o ai-usagebar.
    uvx platformio run -t uploadfs   # fundos dos temas
    uvx platformio run -t upload     # firmware
    ```
-5. **Envio do limite do Claude,** no notebook:
+5. **Limite do Claude,** numa máquina sempre ligada e com IP fixo, com o ai-usagebar
+   (o serviço espera o repositório em `~/RERelogio`):
    ```bash
-   cp scripts/systemd/rerelogio-claude.* ~/.config/systemd/user/
-   systemctl --user enable --now rerelogio-claude.timer
+   cp scripts/systemd/rerelogio-claude-servidor.service ~/.config/systemd/user/
+   systemctl --user enable --now rerelogio-claude-servidor
    ```
+   e em `firmware/include/segredos.h`:
+   `#define FONTE_CLAUDE "http://<ip-do-servidor>:8765/claude"`. Libere a porta 8765 no
+   firewall para a rede local. O envio antigo (`rerelogio-claude.timer`, POST para o
+   relógio) continua funcionando.
 
 Para voltar ao firmware de fábrica:
 `uvx esptool -p /dev/ttyUSB0 -b 460800 write-flash 0 backup/fabrica-4MB.bin`.

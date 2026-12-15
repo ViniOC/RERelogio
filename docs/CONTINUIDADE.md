@@ -113,6 +113,17 @@ Fora de escopo: Codex, Fable, outras IAs; previsão do tempo; configuração pel
 
 ## Agora
 
+**F5 Relógio busca o Claude** — provado (2026-12-14): o envio por POST quebrava sempre que
+o DHCP trocava o IP do relógio. Agora `scripts/enviar_claude.py --servir` (serviço
+`rerelogio-claude-servidor`, sempre ligado, máquina com IP fixo) responde `GET /claude`
+e o firmware busca em `FONTE_CLAUDE` (`segredos.h`) a cada 1 min. Evidência: servidor
+responde HTTP 200 com os números; depois do OTA, conexão do relógio vista na porta 8765
+do servidor. O POST /claude continua aceito (testes). Limite do "tempo real": o
+ai-usagebar guarda leitura em cache (~5 min observados); a idade vai junto e o relógio
+fica cinza depois de 15 min sem dado novo.
+Não verificado ainda: o usuário olhar o número certo na tela.
+
+
 Projeto funcionando (F1–F4 concluídas). Ideias em aberto, só se o usuário pedir:
 - conta pessoal do Claude no relógio (exige `ai-usagebar account add` + mudar layout);
 - envio também no notebook do trabalho (mesma conta; copiar `scripts/enviar_claude.py`

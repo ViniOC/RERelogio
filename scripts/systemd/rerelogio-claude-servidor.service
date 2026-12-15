@@ -1,0 +1,11 @@
+[Unit]
+Description=RERelogio: serve o limite do Claude para o relógio buscar
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I %h/RERelogio/scripts/enviar_claude.py --servir
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

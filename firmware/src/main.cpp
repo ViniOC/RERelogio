@@ -26,6 +26,9 @@ const unsigned long CLIMA_MS = 10UL * 60 * 1000;
 const unsigned long CLIMA_ERRO_MS = 60UL * 1000;
 const unsigned long CLIMA_VALIDADE_MS = 60UL * 60 * 1000;  // depois disso, esconde o clima
 const unsigned long CLAUDE_VELHO_MS = 15UL * 60 * 1000;    // depois disso, mostra em cinza
+// Claude: o relógio busca no home lab (FONTE_CLAUDE em segredos.h, ex.
+// "http://192.168.1.10:8765/claude"). Sem ela, só aceita POST /claude.
+const unsigned long CLAUDE_MS = 60UL * 1000;
 
 enum Tema { NOITE, DIA, POR_DO_SOL, MINIMALISTA };  // mesma ordem de TEMAS em tela.py
 const int BRILHO_NORMAL = 255;
@@ -68,6 +71,7 @@ long fusoSeg = 0;
 bool redeIniciada = false;
 bool redesenhar = true;
 unsigned long ultimoClima = 0;    // última tentativa
+unsigned long ultimoClaude = 0;   // última busca na FONTE_CLAUDE
 unsigned long climaSucesso = 0;   // último sucesso
 bool climaFalhou = false;
 time_t agoraTela = 0;
@@ -295,6 +299,20 @@ void desenhaTela() {
 
 // ---------- rede ----------
 
+// {sessao, reinicio, semana, idade}: vem do POST /claude ou da FONTE_CLAUDE
+bool aplicaClaude(JsonDocument &doc) {
+  if (!doc["sessao"].is<int>() || !doc["semana"].is<int>() || !doc["reinicio"].is<long long>())
+    return false;
+  claude.sessao = constrain((int)doc["sessao"], 0, 100);
+  claude.semana = constrain((int)doc["semana"], 0, 100);
+  claude.reinicio = (time_t)doc["reinicio"].as<long long>();
+  long idade = constrain((long)(doc["idade"] | 0), 0L, 86400L);  // segundos desde a leitura
+  claudeLido = millis() - (unsigned long)idade * 1000UL;
+  claude.ok = true;
+  redesenhar = true;
+  return true;
+}
+
 void iniciaRede() {
   MDNS.begin(NOME_REDE);
   ArduinoOTA.setHostname(NOME_REDE);
@@ -306,18 +324,10 @@ void iniciaRede() {
   });
   servidor.on("/claude", HTTP_POST, []() {
     JsonDocument doc;
-    if (deserializeJson(doc, servidor.arg("plain")) || !doc["sessao"].is<int>() ||
-        !doc["semana"].is<int>() || !doc["reinicio"].is<long long>()) {
+    if (deserializeJson(doc, servidor.arg("plain")) || !aplicaClaude(doc)) {
       servidor.send(400, "text/plain", "esperado {sessao, reinicio, semana}\n");
       return;
     }
-    claude.sessao = constrain((int)doc["sessao"], 0, 100);
-    claude.semana = constrain((int)doc["semana"], 0, 100);
-    claude.reinicio = (time_t)doc["reinicio"].as<long long>();
-    long idade = constrain((long)(doc["idade"] | 0), 0L, 86400L);  // segundos desde a leitura
-    claudeLido = millis() - (unsigned long)idade * 1000UL;
-    claude.ok = true;
-    redesenhar = true;
     servidor.send(200, "text/plain", "ok\n");
   });
   servidor.begin();
@@ -393,6 +403,29 @@ bool buscaClima() {
   return true;
 }
 
+#ifdef FONTE_CLAUDE
+bool buscaClaude() {
+  WiFiClient cliente;
+  HTTPClient http;
+  http.useHTTP10(true);
+  if (!http.begin(cliente, FONTE_CLAUDE)) return false;
+  int status = http.GET();
+  if (status != 200) {
+    Serial.printf("claude: HTTP %d\n", status);
+    http.end();
+    return false;
+  }
+  JsonDocument doc;
+  DeserializationError erro = deserializeJson(doc, http.getStream());
+  http.end();
+  if (erro || !aplicaClaude(doc)) {
+    Serial.println("claude: resposta inválida");
+    return false;
+  }
+  return true;
+}
+#endif
+
 // ---------- principal ----------
 
 void setup() {
@@ -431,6 +464,12 @@ void loop() {
       if (!climaFalhou) climaSucesso = millis();
       redesenhar = true;
     }
+#ifdef FONTE_CLAUDE
+    if (ultimoClaude == 0 || millis() - ultimoClaude > CLAUDE_MS) {
+      ultimoClaude = millis();
+      buscaClaude();  // falhou: fica o último dado, que fica cinza depois de 15 min
+    }
+#endif
   }
 
   time_t agora = time(nullptr);
