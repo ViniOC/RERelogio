@@ -121,7 +121,7 @@ responde HTTP 200 com os números; depois do OTA, conexão do relógio vista na 
 do servidor. O POST /claude continua aceito (testes). Limite do "tempo real": o
 ai-usagebar guarda leitura em cache (~5 min observados); a idade vai junto e o relógio
 fica cinza depois de 15 min sem dado novo.
-Não verificado ainda: o usuário olhar o número certo na tela.
+Usuário confirmou na tela: números batem com o ai-usagebar (2026-12-14). Release v1.0.0.
 
 
 Projeto funcionando (F1–F4 concluídas). Ideias em aberto, só se o usuário pedir:
